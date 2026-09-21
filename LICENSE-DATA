@@ -1,0 +1,31 @@
+The dataset in data/ and the trained models in models/ are released under the
+Creative Commons Attribution 4.0 International License (CC BY 4.0).
+https://creativecommons.org/licenses/by/4.0/
+
+You are free to share and adapt this material for any purpose, including
+commercially, provided you give appropriate credit (see "Attribution" below),
+link to the licence, and indicate if changes were made.
+
+Attribution
+-----------
+Cite the paper (see README.md, "Citation").
+
+The dataset is derived from the following sources, whose terms it inherits and
+whose attribution must be preserved:
+
+  ClinicalTrials.gov via AACT (Clinical Trials Transformation Initiative)
+    program reconstruction, intervention names, trial identifiers, dates
+  openFDA Drug Labeling API (U.S. Food and Drug Administration)
+    indication-level approval labels; U.S. Government work, public domain
+  ICD-10-CM via the NLM Clinical Tables API (U.S. National Library of Medicine)
+    disease coding; public domain
+  Open Targets Platform (release 25.03)          CC0 1.0
+    target and target-disease annotations
+  Reactome (v96)                                 CC BY 4.0
+    pathway annotations
+  ADMET-AI (v2.0.1)                              MIT
+    predicted ADMET properties, reported as percentiles
+
+Molecular structures are not included. Molecules are represented by ECFP4 and
+MACCS fingerprints computed with RDKit (BSD-3-Clause). Drug identifiers are
+opaque study keys; they are not DrugBank identifiers.

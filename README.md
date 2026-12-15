@@ -1,15 +1,17 @@
-# Disease-level drug approval forecasting
+# Prioritizing drug development programs through disease-specific FDA approval prediction
 
-Code, data and trained models for *Disease-level drug approval forecasting from trial-agnostic
-public data*.
+Code, data and trained models for *Prioritizing drug development programs through
+disease-specific FDA approval prediction*.
 
-The question: can eventual FDA approval be forecast for a specific drug–disease program using
-only information available before human trials begin? We built a cohort of 14,134 drug–disease
-pairs from ClinicalTrials.gov programs and FDA label documentation, enriched each pair with
+The question: can disease-specific FDA approval outcomes be predicted for a drug–disease program
+using feature types potentially obtainable before clinical testing? (Contemporary features are
+used; historical information snapshots are not reconstructed.) We built a cohort of 14,134
+drug–disease pairs from ClinicalTrials.gov programs and FDA label documentation, enriched each pair with
 molecular, disease, target, pathway and ADMET features, trained gradient-boosted models on
 programs starting through 2019, and evaluated on the 2,637 programs that started afterwards.
-The released models are the feature-set configurations reported in the paper; the
-molecule + disease configuration is the one served by the public web tool.
+The released models are the feature-set configurations reported in the paper; the full and
+molecule + disease models ship Platt calibrators, and the calibrated molecule + disease model is
+the one served by the public web tool.
 
 ## Usage
 
@@ -21,6 +23,9 @@ python src/predict.py --smiles "CC(=O)Oc1ccccc1C(=O)O" --icd10 C50.9
 
 # verify a reported number: evaluate a released model on the held-out test set
 python src/evaluate.py --model models/full.pkl --test data/test.parquet
+
+# disease prioritization: rank each test-set drug's candidate diseases (top-k, ROC-AUC, MAP, MRR)
+python src/disease_prioritization.py
 
 # retrain any feature configuration (same pipeline and hyperparameters for every model)
 python src/train.py --features molecule,disease
@@ -38,6 +43,9 @@ pytest tests/
 `--features` accepts any comma-separated subset of `molecule, disease, admet, target, pathway`,
 or `all`.
 
+Disease prioritization is evaluated on all mixed-outcome drugs in the temporal test set; the
+manuscript's estimates use drug-held-out cross-validation on TxGNN-scorable pairs, so values differ.
+
 ## Layout
 
 ```
@@ -51,8 +59,8 @@ src/
   config.py                   paths, label policy, feature-set registry, fixed seed
   data.py                     label policy, temporal split, row filter, validation carve
   features.py  encoders.py    featurization
-  model.py  calibration.py    XGBoost wrapper; Platt calibration for the served model
-  train.py  evaluate.py  predict.py  stratify.py
+  model.py  calibration.py    XGBoost wrapper; Platt calibration (full, molecule + disease)
+  train.py  evaluate.py  predict.py  stratify.py  disease_prioritization.py
 scripts/                      build_dataset.py, reproduce_main_results.py
 tests/                        cohort, determinism and artifact-fidelity checks
 ```
@@ -69,8 +77,12 @@ not as structures. The models consume only this fingerprint, so every released m
 exactly on the released data, and `predict.py` computes the same bits from any SMILES you supply.
 Drug identifiers are opaque; the drug behind each row is identifiable through its NCT numbers.
 
-`candidate_detail.parquet` keeps all 55,350 source programs, including the unresolved ones the
-label policy excludes, so the cohort attrition reported in the paper can be reproduced.
+`candidate_detail.parquet` keeps all 55,350 source programs (the cohort after the SMILES
+availability filter), including the unresolved ones the label policy excludes, so the cohort
+attrition reported in the paper can be reproduced from that stage onward. Its `outcome` column is
+`Approved` (the disease matches an FDA-approved label indication), `Unapproved` (no matching
+approval and no ClinicalTrials.gov update for more than two years before the 2026-04-15 cutoff;
+this does not establish efficacy failure) or `Ongoing` (unresolved, excluded from evaluation).
 
 ## Citation
 

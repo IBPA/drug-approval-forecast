@@ -4,12 +4,11 @@
     python src/predict.py --smiles "..." --icd10 C50.9,C50.91 --model models/full.pkl --raw
 
 By default this uses the served molecule+disease model and applies its Platt calibrator; `--raw`
-returns the uncalibrated model score. Models other than the served one ship no calibrator, so
-their output is always raw and the tool says so.
+returns the uncalibrated model score. The full model also ships a calibrator; the other feature
+configurations do not, so their output is always raw and the tool says so.
 
-This is the model only. The deployed web tool additionally overrides the probability to 1.0 / 0.0
-when the exact molecule-indication pair already appears in the training data, and reports an
-applicability-domain band. Neither is reproduced here.
+This is the model only. For exact matches to model-development data, the deployed web tool returns
+the observed outcome rather than a prediction; that lookup is not reproduced here.
 """
 
 from __future__ import annotations

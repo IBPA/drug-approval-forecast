@@ -13,6 +13,7 @@ def _bootstrap_metric_ci(
     y_true,
     y_proba,
     *,
+    groups=None,
     n_boot: int = 1000,
     level: float = 0.95,
     seed: int = 0,
@@ -20,25 +21,30 @@ def _bootstrap_metric_ci(
 ) -> dict:
     """Bootstrap-percentile CIs for ROC-AUC, PR-AUC and F1.
 
+    With `groups` (the drug key of each row) this is the manuscript's drug-cluster bootstrap: drugs
+    are coded in row order, each resample draws drugs with replacement (`default_rng(seed)`,
+    `bincount(integers(0, n_drugs, n_drugs))`), and every row carries its drug's draw count as a
+    weight, so all programs of a drug enter or leave together. Without `groups`, rows are resampled.
     Single-class resamples (AUC undefined) are skipped; if none survive, NaN.
     """
+    import pandas as pd
     from sklearn.metrics import average_precision_score, f1_score, roc_auc_score
 
     y_true = np.asarray(y_true).astype(int)
     y_proba = np.asarray(y_proba).astype(float)
+    y_pred = (y_proba >= threshold).astype(int)
     n = len(y_true)
+    codes = pd.factorize(np.asarray(groups))[0] if groups is not None else np.arange(n)
+    n_units = int(codes.max()) + 1 if n else 0
     rng = np.random.default_rng(seed)
     samples: dict[str, list[float]] = {m: [] for m in _CI_METRICS}
     for _ in range(n_boot):
-        idx = rng.integers(0, n, n)
-        yt = y_true[idx]
-        if len(np.unique(yt)) < 2:
+        w = np.bincount(rng.integers(0, n_units, n_units), minlength=n_units)[codes].astype(float)
+        if (w * y_true).sum() == 0 or (w * (1 - y_true)).sum() == 0:
             continue
-        yp = y_proba[idx]
-        y_pred = (yp >= threshold).astype(int)
-        samples["roc_auc"].append(float(roc_auc_score(yt, yp)))
-        samples["pr_auc"].append(float(average_precision_score(yt, yp)))
-        samples["f1"].append(float(f1_score(yt, y_pred)))
+        samples["roc_auc"].append(float(roc_auc_score(y_true, y_proba, sample_weight=w)))
+        samples["pr_auc"].append(float(average_precision_score(y_true, y_proba, sample_weight=w)))
+        samples["f1"].append(float(f1_score(y_true, y_pred, sample_weight=w)))
 
     alpha = (1.0 - level) / 2.0
     out: dict = {}
@@ -73,6 +79,7 @@ def metrics(
     threshold: float = 0.5,
     bootstrap_ci: int = 0,
     ci_seed: int = 0,
+    groups=None,
 ) -> dict:
     from sklearn.metrics import (
         average_precision_score,
@@ -116,7 +123,8 @@ def metrics(
         ci_threshold = f1_threshold if f1_threshold == f1_threshold else threshold
         out.update(
             _bootstrap_metric_ci(
-                y_true, y_proba, n_boot=bootstrap_ci, seed=ci_seed, threshold=ci_threshold,
+                y_true, y_proba, groups=groups, n_boot=bootstrap_ci, seed=ci_seed,
+                threshold=ci_threshold,
             )
         )
     return out
@@ -130,16 +138,19 @@ def evaluate_predictions(
 ) -> dict:
     """Score a canonical predictions parquet (or DataFrame) -> metrics dict.
 
-    Reads `label` and `y_proba`. This is the single evaluator every model flows through.
+    Reads `label` and `y_proba`, and `candidate_id` when present: its drug key (the part before
+    "__") clusters the bootstrap by drug. This is the single evaluator every model flows through.
     """
     import pandas as pd
 
     df = predictions if isinstance(predictions, pd.DataFrame) else pd.read_parquet(predictions)
+    groups = (df["candidate_id"].astype(str).str.split("__").str[0].to_numpy()
+              if "candidate_id" in df.columns else None)
     return {
         "n": int(len(df)),
         "n_pos": int(df["label"].sum()),
         "overall": metrics(df["label"].to_numpy(), df["y_proba"].to_numpy(),
-                           bootstrap_ci=bootstrap_ci, ci_seed=seed),
+                           bootstrap_ci=bootstrap_ci, ci_seed=seed, groups=groups),
     }
 
 
@@ -175,11 +186,11 @@ def main(argv=None) -> None:
     p.add_argument("--stratify", action="store_true",
                    help="also break results down by seen vs unseen drugs")
     p.add_argument("--calibrated", action="store_true",
-                   help="score with the artifact's Platt calibrator (served-model behaviour). "
+                   help="score with the artifact's Platt calibrator, when it ships one. "
                         "Default is the raw score, the basis every reported metric uses; ranking "
                         "metrics are identical either way.")
     p.add_argument("--bootstrap-ci", type=int, default=1000,
-                   help="bootstrap resamples for 95%% CIs (0 = off)")
+                   help="drug-cluster bootstrap resamples for 95%% CIs (0 = off)")
     args = p.parse_args(argv)
 
     from config import TEST_PATH, TRAIN_PATH, VALIDATION_PATH
@@ -207,7 +218,8 @@ def main(argv=None) -> None:
     print(f"seed       {artifact.get('seed')}")
     print(f"scores     {'Platt-calibrated' if calibrated else 'raw (uncalibrated)'}")
 
-    preds = pd.DataFrame({"label": test_df["label"].to_numpy(), "y_proba": y_proba})
+    preds = pd.DataFrame({"candidate_id": test_df["candidate_id"].to_numpy(),
+                          "label": test_df["label"].to_numpy(), "y_proba": y_proba})
     result = evaluate_predictions(preds, bootstrap_ci=args.bootstrap_ci)
     _print_block("overall", result["overall"])
 

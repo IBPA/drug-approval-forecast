@@ -27,8 +27,8 @@ def seen_mask(test_df: pd.DataFrame, *training_frames: pd.DataFrame) -> np.ndarr
     return test_df["candidate_id"].astype(str).map(lambda e: drug_key(e) in train_drugs).to_numpy(bool)
 
 
-def stratum_metrics(y, proba, *, bootstrap_ci: int = 0) -> dict:
-    """ROC-AUC / PR-AUC / max-F1 for one stratum."""
+def stratum_metrics(y, proba, *, groups=None, bootstrap_ci: int = 0) -> dict:
+    """ROC-AUC / PR-AUC / max-F1 for one stratum; CIs are drug-clustered when `groups` is given."""
     from sklearn.metrics import average_precision_score, roc_auc_score
 
     y = np.asarray(y).astype(int)
@@ -47,7 +47,8 @@ def stratum_metrics(y, proba, *, bootstrap_ci: int = 0) -> dict:
         "f1_threshold": f1_threshold,
     }
     if bootstrap_ci > 0:
-        out.update(_bootstrap_metric_ci(y, proba, n_boot=bootstrap_ci, threshold=f1_threshold))
+        out.update(_bootstrap_metric_ci(y, proba, groups=groups, n_boot=bootstrap_ci,
+                                        threshold=f1_threshold))
     return out
 
 
@@ -55,8 +56,10 @@ def stratify(test_df: pd.DataFrame, y_proba: np.ndarray, seen: np.ndarray,
              *, bootstrap_ci: int = 0) -> dict:
     """ALL / SEEN / UNSEEN metrics for one model's test predictions."""
     y = test_df["label"].to_numpy(dtype=int)
+    drug = test_df["candidate_id"].astype(str).map(drug_key).to_numpy()
     return {
-        "all": stratum_metrics(y, y_proba, bootstrap_ci=bootstrap_ci),
-        "seen": stratum_metrics(y[seen], y_proba[seen], bootstrap_ci=bootstrap_ci),
-        "unseen": stratum_metrics(y[~seen], y_proba[~seen], bootstrap_ci=bootstrap_ci),
+        "all": stratum_metrics(y, y_proba, groups=drug, bootstrap_ci=bootstrap_ci),
+        "seen": stratum_metrics(y[seen], y_proba[seen], groups=drug[seen], bootstrap_ci=bootstrap_ci),
+        "unseen": stratum_metrics(y[~seen], y_proba[~seen], groups=drug[~seen],
+                                  bootstrap_ci=bootstrap_ci),
     }

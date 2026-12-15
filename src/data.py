@@ -106,10 +106,10 @@ def binary_label_with_ongoing(df: pd.DataFrame, label: LabelConfig) -> pd.Series
     y[outcome.isin(set(label.negative))] = 0.0
 
     policy = (label.ongoing_policy or "drop").lower()
-    if policy == "fail":
+    if policy == "not_approved":
         y[outcome.eq(label.ongoing_label)] = 0.0
     elif policy != "drop":
-        raise ValueError(f"unknown ongoing_policy={policy!r} (expected drop|fail)")
+        raise ValueError(f"unknown ongoing_policy={policy!r} (expected drop|not_approved)")
     return y
 
 

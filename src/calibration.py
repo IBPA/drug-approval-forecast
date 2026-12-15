@@ -1,8 +1,9 @@
 """Platt (logistic) probability calibration.
 
-Only the model the web tool serves ships a calibrator. Calibration is a monotone transform, so it
-leaves ROC-AUC and PR-AUC unchanged and moves only Brier, log-loss and threshold-dependent
-metrics — `train.py` records both raw and calibrated Brier/log-loss so the effect is visible.
+The full and molecule + disease models ship a calibrator (`config.CALIBRATED_MODELS`). Calibration is
+a monotone transform, so it leaves ROC-AUC and PR-AUC unchanged and moves only Brier, log-loss and
+threshold-dependent metrics — `train.py` records both raw and calibrated Brier/log-loss so the
+effect is visible.
 """
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ def fit_calibrator(train_df, validation_df, features, *, seed: int, n_components
 
     Each fold is scored by a model trained on the others, so no row calibrates itself. Far more
     (and cleaner) calibration data than reusing the validation slice the classifier early-stopped
-    on. Costs `folds` extra fits, which is why only the served model gets one.
+    on. Costs `folds` extra fits, which is why only the models in `config.CALIBRATED_MODELS` get one.
     """
     import pandas as pd
     from sklearn.model_selection import StratifiedKFold

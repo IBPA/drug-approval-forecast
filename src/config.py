@@ -66,8 +66,9 @@ FEATURE_SETS: dict[str, tuple[str, ...]] = {
 # `--features all` is a synonym for the full model's groups, in the full model's order.
 ALL_FEATURES: tuple[str, ...] = FEATURE_SETS["full"]
 
-# Only the model the web tool serves ships a probability calibrator.
-CALIBRATED_MODELS: frozenset[str] = frozenset({"molecule_disease"})
+# The two principal models ship a Platt calibrator (probability estimates, Brier); the web tool
+# serves the calibrated molecule + disease model. Ranking always uses raw scores.
+CALIBRATED_MODELS: frozenset[str] = frozenset({"molecule_disease", "full"})
 
 
 def parse_features(spec: str) -> tuple[str, ...]:
@@ -95,18 +96,21 @@ def model_name(features: tuple[str, ...]) -> str:
 
 @dataclass
 class LabelConfig:
-    """Binary label derived from `candidate_detail.outcome`.
+    """Binary label derived from `candidate_detail.outcome` (outcome cutoff 2026-04-15).
 
-    positive = {Approved, Commercialized}, negative = the three failure phases.
-    Rows with outcome in `exclude_outcomes` are dropped.
+    positive = `Approved`: the disease matches an FDA-approved label indication for the drug.
+    negative = `Unapproved`: no matching approval, and the program's most recent ClinicalTrials.gov
+    update was submitted more than two years before the cutoff. This is an inactivity rule; it does
+    not establish efficacy failure. Rows with outcome in `exclude_outcomes` (unresolved programs)
+    are dropped.
 
-    `ongoing_policy` governs right-censored `Ongoing` programs:
-      "drop" - exclude them (default; reproduces the historical cohort)
-      "fail" - label negative (Manski lower bound on the approval rate)
+    `ongoing_policy` governs unresolved `Ongoing` programs:
+      "drop"         - exclude them (default; the supervised cohort)
+      "not_approved" - count them as not approved by the cutoff (unresolved-inclusion sensitivity)
     """
 
-    positive: tuple[str, ...] = ("Approved", "Commercialized")
-    negative: tuple[str, ...] = ("Failed Phase 1", "Failed Phase 2", "Failed Phase 3")
+    positive: tuple[str, ...] = ("Approved",)
+    negative: tuple[str, ...] = ("Unapproved",)
     exclude_outcomes: tuple[str, ...] = ("Unknown", "Ongoing")
-    ongoing_policy: str = "drop"  # "drop" | "fail"
+    ongoing_policy: str = "drop"  # "drop" | "not_approved"
     ongoing_label: str = "Ongoing"

@@ -139,8 +139,8 @@ def train(features, *, seed: int = SEED, calibrate: bool | None = None,
 
     # Everything reported from here on comes from the artifact as a user will load it.
     # `y_proba` is the RAW model score for every model, so all released prediction files share one
-    # basis and threshold-dependent metrics are comparable across models. The served model's
-    # calibrated probabilities travel alongside in `y_proba_calibrated`.
+    # basis and threshold-dependent metrics are comparable across models. Calibrated models'
+    # probabilities travel alongside in `y_proba_calibrated`.
     artifact = load_artifact(out_path)
     y_proba = score(artifact, test_df, raw=True)
     preds = pd.DataFrame({
@@ -201,14 +201,13 @@ def main(argv=None) -> None:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--features", required=True,
-                   help="comma-separated groups (molecule,disease,admet,target,pathway,"
-                        "target_genes) or 'all'")
+                   help="comma-separated groups (molecule,disease,admet,target,pathway) or 'all'")
     p.add_argument("--seed", type=int, default=SEED, help=f"random seed (default {SEED})")
     p.add_argument("--out", type=Path, default=None, help="artifact path (default models/<name>.pkl)")
     p.add_argument("--calibrate", action="store_true", default=None,
-                   help="fit a Platt calibrator (default: only for the served model)")
+                   help="fit a Platt calibrator (default: the full and molecule+disease models)")
     p.add_argument("--no-calibrate", dest="calibrate", action="store_false",
-                   help="skip calibration even for the served model")
+                   help="skip calibration even for a model that ships one")
     p.add_argument("--bootstrap-ci", type=int, default=1000,
                    help="bootstrap resamples for 95%% CIs (0 = off)")
     args = p.parse_args(argv)
